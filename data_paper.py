@@ -8,9 +8,12 @@ Numerical data taken directly from Takahashi, Busch & Scheeres (2013):
 Units: Euler angles [deg], angular velocity [deg/day], inertia ratios [-],
 COM-COF offset [km].
 """
+from datetime import datetime, timedelta
+
 import numpy as np
 
 DAY_S = 86400.0
+AU_KM = 149597870.7
 
 # ---------------------------------------------------------------------------
 # Physical constants
@@ -45,7 +48,6 @@ MSTAR_OVER_IZZ = 10.0 * (_IXX_R + _IYY_R - 1.0) / _LONG_AXIS_KM**2   # 1/km^2
 # ---------------------------------------------------------------------------
 EPOCH_UTC = "1992-11-09 17:49:47"
 # Julian date (UTC) of the epoch:
-from datetime import datetime, timezone
 def _to_jd(dt):
     # Julian Date from a UTC datetime (Gregorian).
     a = (14 - dt.month) // 12
@@ -55,6 +57,12 @@ def _to_jd(dt):
     frac = (dt.hour - 12) / 24 + dt.minute / 1440 + dt.second / 86400
     return jdn + frac
 
+
+def jd_to_datetime(jd):
+    """Inverse of _to_jd (UTC datetime of a Julian date)."""
+    return datetime(2000, 1, 1, 12) + timedelta(days=float(jd) - 2451545.0)
+
+
 EPOCH_JD = _to_jd(datetime(1992, 11, 9, 17, 49, 47))
 
 # ---------------------------------------------------------------------------
@@ -62,28 +70,29 @@ EPOCH_JD = _to_jd(datetime(1992, 11, 9, 17, 49, 47))
 #                              Ixx,Iyy,Izz,Ixy,Iyz,Ixz, rx,ry,rz]
 # The filter estimates everything except Izz (held at 1, sigma=1e-9).
 # ---------------------------------------------------------------------------
-# name        initial      a-priori 1-sigma     "published" estimate
+# name        initial      a-priori 1-sigma     "published" estimate  published 1-sigma
 TABLE2 = [
-    ("alpha", 144.863,     15.0,                145.498),     # deg
-    ("beta",   65.467,     15.0,                 65.865),     # deg
-    ("gamma", 241.785,     15.0,                241.524),     # deg
-    ("w1",     14.514,      0.1,                 14.510),     # deg/day
-    ("w2",     33.532,      0.1,                 33.529),     # deg/day
-    ("w3",    -98.713,      0.1,                -98.709),     # deg/day
-    ("Ixx",     3.091,      1e-1,                 3.0836),    # -
-    ("Iyy",     3.2178,     1e-1,                 3.235),     # -
-    ("Izz",     1.0,        1e-9,                 1.0),       # - (held)
-    ("Ixy",     0.0,        1e-2,                -7.1082e-4), # -
-    ("Iyz",     0.0,        1e-2,                 1.1707e-3), # -
-    ("Ixz",     0.0,        1e-2,                 1.3252e-3), # -
-    ("rx",      0.0,        1e-3,                 5.126e-7),  # km
-    ("ry",      0.0,        1e-3,                -1.720e-7),  # km
-    ("rz",      0.0,        1e-3,                -3.6732e-7), # km
+    ("alpha", 144.863,     15.0,                145.498,      3.762),     # deg
+    ("beta",   65.467,     15.0,                 65.865,      2.388),     # deg
+    ("gamma", 241.785,     15.0,                241.524,      2.586),     # deg
+    ("w1",     14.514,      0.1,                 14.510,      0.0994),    # deg/day
+    ("w2",     33.532,      0.1,                 33.529,      0.0971),    # deg/day
+    ("w3",    -98.713,      0.1,                -98.709,      0.0957),    # deg/day
+    ("Ixx",     3.091,      1e-1,                 3.0836,     0.02822),   # -
+    ("Iyy",     3.2178,     1e-1,                 3.235,      0.0714),    # -
+    ("Izz",     1.0,        1e-9,                 1.0,        1e-9),      # - (held)
+    ("Ixy",     0.0,        1e-2,                -7.1082e-4,  0.00994),   # -
+    ("Iyz",     0.0,        1e-2,                 1.1707e-3,  0.00939),   # -
+    ("Ixz",     0.0,        1e-2,                 1.3252e-3,  0.00753),   # -
+    ("rx",      0.0,        1e-3,                 5.126e-7,   1.68e-5),   # km
+    ("ry",      0.0,        1e-3,                -1.720e-7,   3.35e-5),   # km
+    ("rz",      0.0,        1e-3,                -3.6732e-7,  4.29e-5),   # km
 ]
 STATE_NAMES = [r[0] for r in TABLE2]
 X0_INITIAL  = np.array([r[1] for r in TABLE2], float)
 SIGMA_APRIORI = np.array([r[2] for r in TABLE2], float)
 X_PUBLISHED = np.array([r[3] for r in TABLE2], float)
+SIGMA_PUBLISHED = np.array([r[4] for r in TABLE2], float)
 
 # Index of Izz (held fixed - excluded from the free parameter set)
 IZZ_IDX = STATE_NAMES.index("Izz")
@@ -133,7 +142,9 @@ TABLE3 = [
     (2004, "Oct",  8, "14:04", ( 44.9, 72.5, 263.1), ( 32.4, -18.1, -97.9), "Arecibo"),
     (2004, "Oct",  9, "13:57", ( 12.8, 47.3, 181.4), ( 29.7,  -2.0, -98.1), "Arecibo"),
     (2004, "Oct", 10, "13:17", (327.7, 20.4, 124.1), (-10.7,  34.7, -97.3), "Arecibo"),
-    # 2008 Arecibo  (Nov 22 spin vector is anomalous in the table; w is unused)
+    # 2008 Arecibo  (the Nov 22 spin vector repeats that row's Euler angles -
+    # a transcription error in Table 3; its angles are fine.  omega_outliers()
+    # flags it, so it is kept in the angle fit and left out of the omega use)
     (2008, "Nov", 22, "10:54", (119.5, 90.7,  92.0), (118.1,  90.4,  93.6), "Arecibo"),
     (2008, "Nov", 23, "10:45", ( 86.2, 85.0,   0.3), ( -0.4, -36.2, -98.9), "Arecibo"),
 ]
@@ -152,3 +163,40 @@ def observation_arrays():
         sig.append(15.0 if yr <= 2000 else 20.0)
     return (np.array(jd), np.array(eul, float),
             np.array(om, float), np.array(sig, float))
+
+
+def omega_outliers(om, nsigma=10.0):
+    """Rows of Table 3 whose spin vector is a gross outlier, (bad (N,) bool, z).
+
+    The dominant spin component w3 is the long-axis (retrograde) rate; every
+    genuine observation clusters tightly around ~-98 deg/day.  Rows are flagged
+    with a robust (median / MAD) z-score of w3 - a data-driven test, not a
+    hand-picked date.  w1,w2 are deliberately NOT tested (they legitimately
+    swing +/-35).  The data show a clean gap: the most extreme *genuine* w3
+    (2004-10-07, -109 deg/day) sits at |z|~5.3, while the physically impossible
+    2008-Nov-22 row (w3 = +93.6, positive!) sits at |z|~86.  nsigma=10 lands in
+    that gap.  Only the spin vector of a flagged row is unusable: its Euler
+    angles stay in the fit.
+    """
+    w3 = np.asarray(om, float)[:, 2]
+    med = np.median(w3)
+    mad = np.median(np.abs(w3 - med)) + 1e-12
+    z = 0.6745 * (w3 - med) / mad  # robust (MAD) z-score
+    return np.abs(z) > nsigma, z
+
+
+def observation_stations():
+    """Radar station of each Table 3 row (same order as observation_arrays)."""
+    return np.array([row[-1] for row in TABLE3])
+
+
+def apparitions(jd):
+    """[(year, first, last)] index ranges of consecutive observations of the
+    same year (one radar apparition each) in the time-sorted epochs jd."""
+    years = [jd_to_datetime(j).year for j in jd]
+    groups, start = [], 0
+    for k in range(1, len(years) + 1):
+        if k == len(years) or years[k] != years[start]:
+            groups.append((years[start], start, k - 1))
+            start = k
+    return groups

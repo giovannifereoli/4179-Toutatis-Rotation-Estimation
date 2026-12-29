@@ -16,7 +16,10 @@ Vectors returned by Horizons are TARGET relative to CENTER (Toutatis wrt
 center).  In the dynamics we need the vector from Toutatis TO the perturbing
 body, r = -(Toutatis wrt body); the sign flip is applied at use time.
 
-Output: data/ephem_sun.npz, data/ephem_earth.npz  (km, km/day).
+Horizons tabulates vector epochs in TDB; dynamics.Ephemeris converts them to
+UTC, the time scale of the radar observations.
+
+Output: data/ephem_sun.npz, data/ephem_earth.npz  (km, km/day, JD TDB).
 """
 import numpy as np
 from astroquery.jplhorizons import Horizons
@@ -53,6 +56,7 @@ def _fetch(center, start, stop, step):
 
 
 def main():
+    os.makedirs(DATA, exist_ok=True)  # data/ is git-ignored: absent in a fresh clone
     # --- Sun (heliocentric), 1-day ---
     print("Downloading heliocentric ephemeris (1-day)...")
     jd, pos, vel = _fetch("@sun", *SUN_SPAN, "1d")
